@@ -13,6 +13,7 @@ export const initialClinicSettings: ClinicSettings = {
   defaultVetCommissionSurgeryPercent: 25.0, // Comissão padrão do cirurgião veterinário (% sobre o procedimento)
   defaultVetCommissionInternmentPercent: 20.0, // Comissão padrão do veterinário plantonista/internista (%)
   defaultVetCommissionBathPercent: 15.0, // Comissão padrão do tosador/banhista (%)
+  averageProductWastePercent: 0,
   includeLaborInCost: true,
 };
 

@@ -1,3 +1,4 @@
+import type { Session } from '@supabase/supabase-js';
 import { Slot, useRouter, useSegments } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
@@ -19,11 +20,12 @@ export default function RootLayout() {
 // A sessão vem do AnimaliaDataProvider, que é a única parte do app que escuta o login do Supabase
 function AuthGate() {
   const { session, sessionLoaded, role, roleLoaded, roleUserId } = useAnimaliaData();
+  const userId = (session as Session | null)?.user.id;
   const router = useRouter();
   const segments = useSegments();
   const [logoutError, setLogoutError] = useState('');
   const currentRoute = segments.length > 0 ? `/${segments[0]}` : '/';
-  const roleLoadedForSession = !session || (roleLoaded && roleUserId === session.user.id);
+  const roleLoadedForSession = !session || (roleLoaded && roleUserId === userId);
 
   useEffect(() => {
     if (!sessionLoaded || !LOGIN_OBRIGATORIO) return;

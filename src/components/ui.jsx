@@ -122,7 +122,14 @@ export function Input({ style, ...props }) {
 }
 
 function parseDraft(value) {
-  const normalized = value.trim().replace(',', '.');
+  let normalized = value.trim();
+  if (normalized.includes(',')) {
+    // Com vírgula decimal, o ponto só pode ser separador de milhar: "1.234,56"
+    if (normalized.includes('.') && !/^-?\d{1,3}(\.\d{3})+,\d*$/.test(normalized)) return null;
+    normalized = normalized.replace(/\./g, '').replace(',', '.');
+  } else if (/^-?[1-9]\d{0,2}(\.\d{3})+$/.test(normalized)) {
+    normalized = normalized.replace(/\./g, ''); // "1.500" = mil e quinhentos
+  }
   if (!normalized || normalized === '-' || normalized.endsWith('.')) return null;
   if (!/^-?(?:\d+\.?\d*|\.\d+)$/.test(normalized)) return null;
   const parsed = Number(normalized);
@@ -162,7 +169,8 @@ export function NumberInput({ value, onChange, min, max, prefix, suffix, placeho
           let next = parsed ?? (draft.trim() === '' ? 0 : value ?? 0);
           if (min !== undefined) next = Math.max(min, next);
           if (max !== undefined) next = Math.min(max, next);
-          onChange(next);
+          // Só entrar e sair do campo não conta como edição
+          if (next !== value) onChange(next);
           setDraft(toDraft(next));
         }}
         style={styles.affixInput}
@@ -173,13 +181,13 @@ export function NumberInput({ value, onChange, min, max, prefix, suffix, placeho
 }
 
 /** Lista de opções em um painel (substitui o <select> da web). */
-export function Select({ value, options, onChange, placeholder = 'Selecione', style }) {
+export function Select({ value, options, onChange, placeholder = 'Selecione', style, disabled = false }) {
   const [open, setOpen] = useState(false);
   const selected = options.find((option) => option.value === value);
 
   return (
     <>
-      <Pressable onPress={() => setOpen(true)} style={[styles.input, styles.select, style]}>
+      <Pressable disabled={disabled} onPress={() => setOpen(true)} style={[styles.input, styles.select, style, disabled && { opacity: 0.5 }]}>
         <Text style={[styles.selectText, !selected && { color: COLORS.faint }]} numberOfLines={1}>
           {selected ? selected.label : placeholder}
         </Text>

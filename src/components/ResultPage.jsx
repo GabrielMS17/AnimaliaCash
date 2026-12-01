@@ -13,7 +13,7 @@ import {
   PAYMENT_FORMS,
   resolveFees,
 } from '../services/monthlyResult';
-import { fetchLots, isStockTracked, summarizeLots } from '../services/stockService';
+import { fetchLots, formatDateBR, isStockTracked, summarizeLots } from '../services/stockService';
 import { useAnimaliaData } from '../store/AnimaliaDataContext';
 import { formatBRL, formatDecimal } from '../utils/costCalculations';
 import { findAnomalies, forecastAhead, stockoutForecast } from '../utils/forecast';
@@ -198,7 +198,7 @@ export default function ResultPage() {
               label="Lucro do mês"
               value={formatBRL(current.profit)}
               tone={current.profit >= 0 ? 'good' : 'bad'}
-              hint={current.breakEven != null ? `Equilíbrio: ${current.breakEven} atendimentos` : 'Sem atendimentos no mês'}
+              hint={current.breakEven != null ? `Equilíbrio: ${current.breakEven} atendimentos` : current.count > 0 ? 'Margem negativa: não há ponto de equilíbrio' : 'Sem atendimentos no mês'}
             />
           </View>
 
@@ -381,7 +381,7 @@ export default function ResultPage() {
                   <View style={{ flex: 1 }}>
                     <Text style={styles.cellText}>{row.name}</Text>
                     <Text style={styles.small}>
-                      {new Date(row.date).toLocaleDateString('pt-BR')} · previsto {formatBRL(row.expected)} · real {formatBRL(row.real)}
+                      {formatDateBR(row.date)} · previsto {formatBRL(row.expected)} · real {formatBRL(row.real)}
                     </Text>
                   </View>
                   <Text style={[styles.bold, row.deviation > 0 ? styles.danger : styles.good]}>

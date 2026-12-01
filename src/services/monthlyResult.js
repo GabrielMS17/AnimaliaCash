@@ -205,7 +205,7 @@ export function computeMonth({ month, movements, attendances: registered, fixedC
         fee: revenue * (fee.percent / 100),
         realStockCost: stockByAttendance.get(row.id) ?? 0,
         stockTracked: row.estoque_baixado,
-        external: (eco?.external ?? 0) * times,
+        external: row.terceirizados_valor != null ? Number(row.terceirizados_valor) : (eco?.external ?? 0) * times,
         // A gravada no dia do atendimento; os antigos seguem o percentual atual da ficha
         commission: row.comissao_valor != null ? Number(row.comissao_valor) : calculateCommission(eco?.breakdown, revenue, times),
         expectedStockCost: (eco?.expectedStockCost ?? 0) * times,

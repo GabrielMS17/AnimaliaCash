@@ -7,6 +7,8 @@ export const STATUS_LABEL = { agendado: 'Agendado', realizado: 'Realizado', canc
 
 const MISSING_CODES = new Set(['PGRST205', 'PGRST202', '42P01', '42883']);
 
+const MISSING_COLUMN = new Set(['42703', 'PGRST204']);
+
 function attendanceError(error) {
   if (MISSING_CODES.has(error?.code)) {
     return new Error('Os atendimentos ainda não foram criados no banco (falta rodar supabase/atendimentos.sql).');
@@ -28,7 +30,7 @@ export function formatDateBR(iso) {
 
 const toItems = (items) => items.map((item) => ({ insumo_id: item.insumoId, quantidade: item.quantity }));
 
-export async function registerAttendance({ procedure, date, status, times, value, form, feePercent, commissionPercent, commission, patient, notes, items }) {
+export async function registerAttendance({ procedure, date, status, times, value, form, feePercent, commissionPercent, commission, external, patient, notes, items }) {
   const { data, error } = await supabase.rpc('registrar_atendimento', {
     p_procedure_id: procedure.id,
     p_procedure_name: procedure.name,
@@ -44,12 +46,21 @@ export async function registerAttendance({ procedure, date, status, times, value
     p_itens: status === 'realizado' ? toItems(items) : [],
   });
   if (error) throw attendanceError(error);
-  // O atendimento já foi gravado: se só a comissão falhar, ela segue o percentual da ficha no Resultado
-  const { error: commissionError } = await supabase
-    .from('atendimentos')
-    .update({ comissao_percentual: commissionPercent ?? null, comissao_valor: commission ?? null })
-    .eq('id', data);
+  // O atendimento já foi gravado: se só estes valores falharem, o Resultado usa os da ficha
+  const commissionFields = { comissao_percentual: commissionPercent ?? null, comissao_valor: commission ?? null };
+  const save = (fields) => supabase.from('atendimentos').update(fields).eq('id', data);
+  let { error: commissionError } = await save({ ...commissionFields, terceirizados_valor: external ?? null });
+  if (MISSING_COLUMN.has(commissionError?.code)) ({ error: commissionError } = await save(commissionFields));
   return { id: data, commissionSaved: !commissionError };
+}
+
+/** Valor e pagamento definidos ao concluir. Só altera se ainda estiver agendado. */
+export async function updateScheduledPayment(id, { value, form, feePercent, commissionPercent, commission }) {
+  const changes = { valor_cobrado: value, forma_pagamento: form || null, taxa_percentual: feePercent ?? null, updated_at: new Date().toISOString() };
+  if (commission !== undefined) Object.assign(changes, { comissao_percentual: commissionPercent, comissao_valor: commission });
+  const { data, error } = await supabase.from('atendimentos').update(changes).eq('id', id).eq('status', 'agendado').select('id');
+  if (error) throw attendanceError(error);
+  if (data.length === 0) throw new Error('Este atendimento não está mais agendado. Atualize a página.');
 }
 
 export async function concludeAttendance({ id, date, items }) {
@@ -58,12 +69,14 @@ export async function concludeAttendance({ id, date, items }) {
 }
 
 export async function cancelAttendance(id) {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('atendimentos')
     .update({ status: 'cancelado', updated_at: new Date().toISOString() })
     .eq('id', id)
-    .eq('status', 'agendado');
+    .eq('status', 'agendado')
+    .select('id');
   if (error) throw attendanceError(error);
+  if (data.length === 0) throw new Error('Este atendimento não está mais agendado. Atualize a página.');
 }
 
 /** Acrescenta um texto à observação de um atendimento (ex: ajuste feito ao concluir). */
@@ -115,14 +128,20 @@ export async function fetchAttendanceItems(ids) {
  */
 export async function fetchAttendances(fromDate) {
   const rows = [];
+  let extraColumn = ', terceirizados_valor'; // criada em supabase/seguranca.sql
   for (let offset = 0; ; offset += 1000) {
-    const { data, error } = await supabase
+    const query = () => supabase
       .from('atendimentos')
-      .select('id, procedure_id, procedure_name, categoria, quantidade, data_realizacao, status, valor_cobrado, forma_pagamento, taxa_percentual, comissao_percentual, comissao_valor, paciente, observacao, estoque_baixado, created_at')
+      .select(`id, procedure_id, procedure_name, categoria, quantidade, data_realizacao, status, valor_cobrado, forma_pagamento, taxa_percentual, comissao_percentual, comissao_valor, paciente, observacao, estoque_baixado, created_at${extraColumn}`)
       .gte('data_realizacao', fromDate)
       .order('data_realizacao', { ascending: true })
       .order('id', { ascending: true })
       .range(offset, offset + 999);
+    let { data, error } = await query();
+    if (extraColumn && error?.code === '42703') {
+      extraColumn = '';
+      ({ data, error } = await query());
+    }
     if (error) {
       if (MISSING_CODES.has(error.code)) return null;
       throw new Error(`Não foi possível ler os atendimentos: ${error.message}`);

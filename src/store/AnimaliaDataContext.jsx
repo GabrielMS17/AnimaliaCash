@@ -52,9 +52,7 @@ export function AnimaliaDataProvider({ children }) {
   const [data, setData] = useState(() => buildState({}));
   const [session, setSession] = useState(null);
   const [sessionLoaded, setSessionLoaded] = useState(false);
-  const [profileRole, setProfileRole] = useState(null);
-  const [profileRoleLoaded, setProfileRoleLoaded] = useState(false);
-  const [profileRoleUserId, setProfileRoleUserId] = useState(null);
+  const [profile, setProfile] = useState(null); // { userId, role } do último perfil consultado
   const [autoSync, setAutoSyncState] = useState(true);
   const [syncStatus, setSyncStatus] = useState({ state: 'idle' });
   // Conta alterações feitas pelo usuário; carregar ou baixar dados não dispara envio automático
@@ -67,7 +65,9 @@ export function AnimaliaDataProvider({ children }) {
   }, [data]);
 
   const userId = session?.user?.id ?? null;
-  const sessionMetadataRole = session?.user?.user_metadata?.role ?? null;
+  const roleUserId = profile?.userId ?? null;
+  const profileRole = userId && roleUserId === userId ? profile.role : null;
+  const profileRoleLoaded = !userId || roleUserId === userId;
 
   useEffect(() => {
     (async () => {
@@ -86,42 +86,33 @@ export function AnimaliaDataProvider({ children }) {
 
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session);
-      setSessionLoaded(true);
-    });
+    }).catch((error) => {
+      console.error('Erro ao ler a sessão salva:', error);
+    }).finally(() => setSessionLoaded(true));
     const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => setSession(nextSession));
     return () => listener.subscription.unsubscribe();
   }, []);
 
   useEffect(() => {
     if (!sessionLoaded) return undefined;
-    if (!userId) {
-      setProfileRole(null);
-      setProfileRoleUserId(null);
-      setProfileRoleLoaded(true);
-      return undefined;
-    }
+    if (!userId) return undefined;
 
     let active = true;
-    setProfileRoleLoaded(false);
 
     const loadProfileRole = async () => {
       try {
-        const { data: profile, error } = await supabase
+        const { data: row, error } = await supabase
           .from('profiles')
-          .select('role')
+          .select('role, status')
           .eq('id', userId)
           .maybeSingle();
 
         if (error) throw error;
-        if (active) setProfileRole(profile?.role ?? sessionMetadataRole ?? 'Veterinário');
+        // O perfil vem só da tabela profiles: user_metadata pode ser alterado pelo próprio usuário
+        if (active) setProfile({ userId, role: row && row.status !== 'Inativo' ? row.role : null });
       } catch (error) {
         console.error('Erro ao carregar o perfil de acesso:', error);
-        if (active) setProfileRole(sessionMetadataRole ?? 'Veterinário');
-      } finally {
-        if (active) {
-          setProfileRoleUserId(userId);
-          setProfileRoleLoaded(true);
-        }
+        if (active) setProfile({ userId, role: null });
       }
     };
 
@@ -129,7 +120,7 @@ export function AnimaliaDataProvider({ children }) {
     return () => {
       active = false;
     };
-  }, [userId, sessionLoaded, sessionMetadataRole]);
+  }, [userId, sessionLoaded]);
 
   useEffect(() => {
     if (!loaded) return;
@@ -309,14 +300,17 @@ export function AnimaliaDataProvider({ children }) {
 
       resetData: () => update((prev) => {
         const fresh = buildState({ settings: prev.settings });
-        return { ...prev, insumos: fresh.insumos, procedures: fresh.procedures };
+        // Insumos próprios ficam: excluí-los apagaria os lotes e o histórico do estoque
+        const freshIds = new Set(fresh.insumos.map((insumo) => insumo.id));
+        const kept = prev.insumos.filter((insumo) => !freshIds.has(insumo.id));
+        return { ...prev, insumos: [...fresh.insumos, ...kept], procedures: fresh.procedures };
       }),
 
       session,
       sessionLoaded,
       role: profileRole,
       roleLoaded: profileRoleLoaded,
-      roleUserId: profileRoleUserId,
+      roleUserId,
       autoSync,
       setAutoSync: (enabled) => {
         setAutoSyncState(enabled);
@@ -327,7 +321,7 @@ export function AnimaliaDataProvider({ children }) {
       pullNow,
       flushPending,
     };
-  }, [data, loaded, session, sessionLoaded, profileRole, profileRoleLoaded, profileRoleUserId, autoSync, syncStatus, update, pushNow, pullNow, flushPending]);
+  }, [data, loaded, session, sessionLoaded, profileRole, profileRoleLoaded, roleUserId, autoSync, syncStatus, update, pushNow, pullNow, flushPending]);
 
   return <AnimaliaDataContext.Provider value={value}>{children}</AnimaliaDataContext.Provider>;
 }

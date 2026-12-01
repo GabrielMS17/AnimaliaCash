@@ -30,12 +30,7 @@ export default function TemplatesScreen() {
   // Opções pré-definidas de categorias para os chips do modal
   const categoriasOpcoes = ['Estética', 'Cirúrgico', 'Clínico'];
 
-  useEffect(() => {
-    fetchTemplates();
-  }, []);
-
   const fetchTemplates = async () => {
-    setLoading(true);
     try {
       const { data, error } = await supabase
         .from('templates_procedimentos')
@@ -50,6 +45,10 @@ export default function TemplatesScreen() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    Promise.resolve().then(fetchTemplates);
+  }, []);
 
   // Função para salvar novo template no Supabase
   const handleSaveTemplate = async () => {

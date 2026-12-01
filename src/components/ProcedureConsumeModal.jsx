@@ -7,7 +7,7 @@ import { fetchLots, formatDateBR, isStockTracked, maskDateBR, parseDateBR, proce
 import { supabase } from '../supabase';
 import { calculateCommission, calculateProcedure, formatBRL, formatDecimal } from '../utils/costCalculations';
 import StockItemsEditor, { describeAdjustments, expectedMap, itemsToConsume } from './StockItemsEditor';
-import { AppModal, Button, COLORS, ErrorBanner, Field, Input, NumberInput, Segmented, Select } from './ui';
+import { AppModal, Button, COLORS, ErrorBanner, Field, Input, notify, NumberInput, Segmented, Select } from './ui';
 
 const STATUS_OPTIONS = [
   { value: 'realizado', label: 'Já foi realizado' },
@@ -86,7 +86,9 @@ export default function ProcedureConsumeModal({
     setProcedure(picked);
     setItems(procedureStockItems(picked, insumosMap, times));
     setItemsTouched(false);
-    if (!valueTouched) setValue(Number((priceOf(picked) * times).toFixed(2)));
+    // O preço digitado era do procedimento anterior
+    setValueTouched(false);
+    setValue(Number((priceOf(picked) * times).toFixed(2)));
   };
 
   const date = toISODate(dateText);
@@ -138,7 +140,7 @@ export default function ProcedureConsumeModal({
     const adjustmentNote = realized && adjustments ? `Ajuste na ficha: ${adjustments}${reason.trim() ? ` (${reason.trim()})` : ''}` : '';
     try {
       await flushPending();
-      await registerAttendance({
+      const { commissionSaved } = await registerAttendance({
         procedure,
         date,
         status: effectiveStatus,
@@ -148,10 +150,14 @@ export default function ProcedureConsumeModal({
         feePercent,
         commissionPercent: commissionBreakdown?.vetCommissionPercent,
         commission: Number(commission.toFixed(2)),
+        external: Number(((commissionBreakdown?.externalProfessionalCost ?? 0) * times).toFixed(2)),
         patient: patient.trim(),
         notes: [notes.trim(), adjustmentNote].filter(Boolean).join(' | '),
         items: toConsume,
       });
+      if (!commissionSaved) {
+        notify('Comissão não gravada', 'O atendimento foi registrado, mas a comissão não foi salva. O Resultado vai usar o percentual da ficha. Verifique se supabase/comissao.sql foi executado.');
+      }
       onDone({ procedure, times, status: effectiveStatus, date, adjusted: realized && Boolean(adjustments) });
     } catch (error) {
       if (error.missing) {
@@ -229,7 +235,7 @@ export default function ProcedureConsumeModal({
 
       <Field
         label="Forma de pagamento"
-        hint={fee && feePercent != null ? `Taxa ${formatDecimal(feePercent, 2)}% (${fee.source === 'clínica' ? 'cadastrada pela clínica' : 'média do Banco Central'})` : realized ? 'Opcional' : 'Pode deixar para depois'}
+        hint={fee && feePercent != null ? `Taxa ${formatDecimal(feePercent, 2)}% (${fee.source === 'clínica' ? 'cadastrada pela clínica' : 'média do Banco Central'})` : realized ? 'Opcional' : 'Pode informar ao concluir'}
       >
         <Select value={form} options={FORM_OPTIONS} onChange={setForm} />
       </Field>

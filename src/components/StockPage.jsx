@@ -4,6 +4,7 @@ import {
   daysUntil,
   EXPIRING_DAYS,
   fetchLots,
+  fetchMovements,
   formatDateBR,
   isStockTracked,
   registerEntry,
@@ -130,14 +131,22 @@ export default function StockPage() {
   };
 
   const handleDelete = async (insumo) => {
+    setNotice('');
+    // Excluir apagaria o histórico do estoque e mudaria o lucro de meses passados
+    try {
+      const history = await fetchMovements(insumo.id, 1);
+      if (history.length > 0) {
+        setLotsError(`"${insumo.name}" tem histórico de estoque e não pode ser excluído, para não alterar resultados de meses passados.`);
+        return;
+      }
+    } catch (error) {
+      setLotsError(`Não foi possível conferir o histórico, nada foi excluído. ${error.message}`);
+      return;
+    }
+    setLotsError('');
     const count = usageCount.get(insumo.id) || 0;
-    const hasStock = (stock.get(insumo.id)?.lots.length ?? 0) > 0;
-    const warnings = [
-      count > 0 ? `é usado em ${count} procedimento(s)` : null,
-      hasStock ? 'tem lotes em estoque, que serão apagados junto com o histórico' : null,
-    ].filter(Boolean);
-    const message = warnings.length > 0
-      ? `"${insumo.name}" ${warnings.join(' e ')}. Deseja realmente excluí-lo?`
+    const message = count > 0
+      ? `"${insumo.name}" é usado em ${count} procedimento(s). Deseja realmente excluí-lo?`
       : `Deseja excluir "${insumo.name}"?`;
     if (await confirmAction(message, 'Excluir')) deleteInsumo(insumo.id);
   };
@@ -195,6 +204,7 @@ export default function StockPage() {
       {editing && (
         <InsumoModal
           insumo={editing.id ? editing : null}
+          lockUnit={Boolean(editing.id && stock.get(editing.id)?.lots.length)}
           onClose={() => setEditing(null)}
           onSave={saveItem}
         />

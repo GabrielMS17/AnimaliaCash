@@ -3,6 +3,8 @@
 Este diretório contém a estrutura do banco usada pelas telas **Cirurgias**, **Internação**, **Banho & Tosa**, **Insumos** e **Configurações**.
 
 - `schema.sql` — cria as tabelas, chaves, restrições e políticas de segurança (RLS). Pode ser executado mais de uma vez.
+- Ordem: `schema.sql`, `estoque.sql`, `atendimentos.sql`, `comissao.sql`, `custos_mensais.sql` e, por último, `seguranca.sql`.
+- `seguranca.sql` — permissões por perfil (`profiles.role`), proteção do histórico do estoque e fuso horário. Substitui as políticas existentes e exige um Administrador ativo.
 
 ## Como os dados funcionam no app
 
@@ -25,7 +27,7 @@ Esta versão atende **uma clínica**: todos os usuários logados veem e alteram 
 | `procedure_items` | Insumos e quantidades usados em cada procedimento (ficha técnica) |
 | `procedure_professionals` | Profissionais terceirizados de cada procedimento e o custo naquele procedimento |
 
-Todas as tabelas têm RLS ativo: só usuários logados acessam, e todos com as mesmas permissões. Permissões por papel (ex: usando `profiles.role`) ficam para uma próxima etapa.
+Todas as tabelas têm RLS ativo. As permissões por perfil só valem depois de rodar `seguranca.sql`; até lá, qualquer usuário logado acessa tudo.
 
 ## Criando o ambiente de teste (na sua conta)
 

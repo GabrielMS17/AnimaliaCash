@@ -97,12 +97,13 @@ export default function AttendancesPage() {
     if (!(await confirmAction(`Cancelar o agendamento de "${row.procedure_name}" em ${formatDateBR(row.data_realizacao)}?`, 'Cancelar agendamento'))) return;
     setBusy(row.id);
     setMessage('');
+    setErrorMsg('');
     try {
       await cancelAttendance(row.id);
       setMessage(`Agendamento de ${row.procedure_name} cancelado.`);
       setReloadKey((key) => key + 1);
     } catch (error) {
-      setMessage(error.message);
+      setErrorMsg(error.message);
     }
     setBusy(null);
   };
@@ -246,6 +247,7 @@ export default function AttendancesPage() {
           procedure={procedures.find((p) => p.id === concluding.procedure_id)}
           insumos={insumos}
           insumosMap={insumosMap}
+          settings={settings}
           onClose={() => setConcluding(null)}
           onDone={({ adjusted }) => {
             setMessage(`✓ ${concluding.procedure_name} finalizado e estoque baixado${adjusted ? ' (com ajuste na ficha)' : ''}.`);

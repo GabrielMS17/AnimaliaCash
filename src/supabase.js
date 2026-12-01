@@ -43,3 +43,10 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     detectSessionInUrl: false,
   },
 });
+
+/** Cliente sem sessão salva, só para criar contas: o signUp não troca o usuário que está logado. */
+export function createSignUpClient() {
+  return createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    auth: { storageKey: 'animalia-signup', autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
+  });
+}

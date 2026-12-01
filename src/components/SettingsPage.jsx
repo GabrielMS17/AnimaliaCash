@@ -9,7 +9,20 @@ import { Button, Checkbox, COLORS, confirmAction, ErrorBanner, Field, Input, Num
 const withoutProfessionals = ({ externalProfessionals, ...rest }) => rest;
 const sameFields = (a, b) => JSON.stringify(withoutProfessionals(a)) === JSON.stringify(withoutProfessionals(b));
 
+/** O administrador vê tudo; os demais perfis, só a sincronização e a própria senha. */
 export default function SettingsPage() {
+  const { role } = useAnimaliaData();
+  if (role === 'Administrador') return <AdminSettings />;
+  return (
+    <View style={styles.page}>
+      <SectionHeader title="Configurações" description="Sincronização e senha de acesso." />
+      <SyncCard />
+      <ChangePasswordCard />
+    </View>
+  );
+}
+
+function AdminSettings() {
   const { settings, procedures, saveSettings, saveProfessional, deleteProfessional, resetData } = useAnimaliaData();
   const isWide = useIsWide(640);
   const [form, setForm] = useState(settings);
@@ -80,6 +93,9 @@ export default function SettingsPage() {
         <Section title="Clínica">
           <Field label="Nome da clínica">
             <Input value={form.clinicName} onChangeText={(text) => update('clinicName', text)} />
+          </Field>
+          <Field label="Custo operacional por hora" hint="Entra no custo de cada procedimento, pelo tempo de atendimento.">
+            <NumberInput prefix="R$" min={0} value={form.hourlyOperationalRate ?? 0} onChange={(value) => update('hourlyOperationalRate', value)} />
           </Field>
         </Section>
 
@@ -171,13 +187,13 @@ export default function SettingsPage() {
       <View style={[styles.card, styles.resetCard]}>
         <View style={{ flex: 1 }}>
           <Text style={styles.itemTitle}>Restaurar dados de exemplo</Text>
-          <Text style={styles.muted}>Substitui todos os procedimentos e insumos pelos dados iniciais. As configurações acima são mantidas.</Text>
+          <Text style={styles.muted}>Substitui os procedimentos e os insumos de exemplo pelos dados iniciais. Insumos criados por você e o estoque são mantidos. As configurações acima são mantidas.</Text>
         </View>
         <Button
           variant="danger"
           label="Restaurar"
           onPress={async () => {
-            if (await confirmAction('Substituir todos os procedimentos e insumos pelos dados de exemplo? As alterações feitas serão perdidas.', 'Restaurar')) {
+            if (await confirmAction('Substituir todos os procedimentos pelos dados de exemplo? As fichas criadas e as alterações nos insumos de exemplo serão perdidas. O estoque é mantido.', 'Restaurar')) {
               resetData();
             }
           }}
@@ -303,7 +319,7 @@ function ChangePasswordCard() {
 }
 
 function SyncCard() {
-  const { session, autoSync, setAutoSync, syncStatus, pushNow, pullNow } = useAnimaliaData();
+  const { session, role, autoSync, setAutoSync, syncStatus, pushNow, pullNow } = useAnimaliaData();
   const syncing = syncStatus.state === 'syncing';
 
   return (
@@ -324,7 +340,9 @@ function SyncCard() {
         <Checkbox checked={autoSync} onChange={setAutoSync} label="Sincronizar automaticamente" />
 
         <View style={styles.inline}>
-          <Button label={syncing ? 'Sincronizando…' : 'Enviar dados agora'} disabled={!session || syncing} onPress={pushNow} />
+          {role === 'Administrador' && (
+            <Button label={syncing ? 'Sincronizando…' : 'Enviar dados agora'} disabled={!session || syncing} onPress={pushNow} />
+          )}
           <Button
             variant="secondary"
             label="Baixar do Supabase"

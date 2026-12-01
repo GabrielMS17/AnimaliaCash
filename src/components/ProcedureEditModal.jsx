@@ -84,6 +84,8 @@ export default function ProcedureEditModal({ procedure, defaultCategory, insumos
   const [vetCommissionValue, setVetCommissionValue] = useState(
     procedure?.vetCommissionValue ?? getDefaultCommissionPercent(category, settings),
   );
+  // Sem comissão própria, o procedimento acompanha o padrão das Configurações
+  const [ownCommission, setOwnCommission] = useState(procedure?.vetCommissionValue !== undefined);
   const [vetCommissionRole, setVetCommissionRole] = useState(procedure?.vetCommissionRole ?? DEFAULT_ROLE[category]);
   const [price, setPrice] = useState(procedure?.suggestedPrice ?? 0);
 
@@ -111,7 +113,7 @@ export default function ProcedureEditModal({ procedure, defaultCategory, insumos
     externalVeterinarianId: undefined,
     externalVeterinarianCost: undefined,
     vetCommissionType,
-    vetCommissionValue: Math.max(0, vetCommissionValue),
+    vetCommissionValue: ownCommission || vetCommissionType === 'fixed' ? Math.max(0, vetCommissionValue) : undefined,
     vetCommissionRole: vetCommissionRole.trim() || undefined,
     suggestedPrice: price > 0 ? price : undefined,
     items,
@@ -120,7 +122,7 @@ export default function ProcedureEditModal({ procedure, defaultCategory, insumos
 
   // Catálogo: só os insumos da mesma categoria do procedimento
   const categoryInsumos = useMemo(
-    () => insumos.filter((insumo) => insumo.category === category).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
+    () => insumos.filter((insumo) => insumo.category === category || insumo.category === 'geral').sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
     [insumos, category],
   );
   const filteredCatalog = useMemo(() => {
@@ -140,6 +142,11 @@ export default function ProcedureEditModal({ procedure, defaultCategory, insumos
     if (!professional) return;
     setProfessionalAssignments((prev) => [...prev, { professionalId: professional.id, cost: professional.defaultCost }]);
     setProfessionalToAdd('');
+  };
+
+  const changeCommission = (value) => {
+    setVetCommissionValue(value);
+    setOwnCommission(true);
   };
 
   const updateItem = (index, patch) => {
@@ -493,30 +500,41 @@ export default function ProcedureEditModal({ procedure, defaultCategory, insumos
               </View>
             )}
 
-            {category === 'cirurgia' && (
-              <View style={styles.stack}>
-                <Text style={styles.heading}>Comissão do profissional da clínica</Text>
-                <Field label="Profissional">
-                  <Input value={vetCommissionRole} onChangeText={setVetCommissionRole} />
+            <View style={styles.stack}>
+              <Text style={styles.heading}>Comissão do profissional da clínica</Text>
+              <Field label="Profissional">
+                <Input value={vetCommissionRole} onChangeText={setVetCommissionRole} />
+              </Field>
+              <View style={[styles.grid, isWide && styles.row]}>
+                <Field label="Tipo" style={[styles.cell, isWide && styles.cellWide]}>
+                  <Segmented
+                    options={[{ value: 'percent', label: 'Percentual' }, { value: 'fixed', label: 'Valor fixo' }]}
+                    value={vetCommissionType}
+                    onChange={(type) => { setVetCommissionType(type); setOwnCommission(true); }}
+                  />
                 </Field>
-                <View style={[styles.grid, isWide && styles.row]}>
-                  <Field label="Tipo" style={[styles.cell, isWide && styles.cellWide]}>
-                    <Segmented
-                      options={[{ value: 'percent', label: 'Percentual' }, { value: 'fixed', label: 'Valor fixo' }]}
-                      value={vetCommissionType}
-                      onChange={setVetCommissionType}
-                    />
-                  </Field>
-                  <Field label={vetCommissionType === 'percent' ? 'Percentual' : 'Valor'} style={[styles.cell, isWide && styles.cellWide]}>
-                    {vetCommissionType === 'percent' ? (
-                      <NumberInput suffix="%" min={0} max={100} value={vetCommissionValue} onChange={setVetCommissionValue} />
-                    ) : (
-                      <NumberInput prefix="R$" min={0} value={vetCommissionValue} onChange={setVetCommissionValue} />
-                    )}
-                  </Field>
-                </View>
+                <Field label={vetCommissionType === 'percent' ? 'Percentual' : 'Valor'} style={[styles.cell, isWide && styles.cellWide]}>
+                  {vetCommissionType === 'percent' ? (
+                    <NumberInput suffix="%" min={0} max={100} value={vetCommissionValue} onChange={changeCommission} />
+                  ) : (
+                    <NumberInput prefix="R$" min={0} value={vetCommissionValue} onChange={changeCommission} />
+                  )}
+                </Field>
               </View>
-            )}
+              {ownCommission ? (
+                <Button
+                  small
+                  variant="ghost"
+                  label="Usar a comissão padrão das Configurações"
+                  style={{ alignSelf: 'flex-start' }}
+                  onPress={() => {
+                    setOwnCommission(false);
+                    setVetCommissionType('percent');
+                    setVetCommissionValue(getDefaultCommissionPercent(category, settings));
+                  }}
+                />
+              ) : <Text style={styles.small}>Acompanha a comissão padrão das Configurações.</Text>}
+            </View>
 
             <Field
               label="Preço cobrado do tutor (opcional)"

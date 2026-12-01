@@ -235,4 +235,12 @@ grant execute on function public.registrar_entrada_estoque(text, numeric, numeri
 grant execute on function public.registrar_consumo_estoque(jsonb, text, text, text) to authenticated;
 grant execute on function public.registrar_baixa_estoque(uuid, numeric, text, text) to authenticated;
 
+-- atendimentos.sql cria a versão com p_atendimento_id. Se ela já existe, a antiga deixaria a chamada ambígua.
+do $$
+begin
+  if to_regprocedure('public.registrar_consumo_estoque(jsonb, text, text, text, uuid)') is not null then
+    drop function public.registrar_consumo_estoque(jsonb, text, text, text);
+  end if;
+end $$;
+
 commit;

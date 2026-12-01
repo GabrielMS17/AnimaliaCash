@@ -103,8 +103,8 @@ export function stockoutForecast(usage, balance, windowDays) {
   }
   if (accumulated <= 0) return null;
   const model = linearRegression(points);
-  // Inclinação da reta; se ela não fizer sentido (poucos dados), usa a média simples do período
-  const perDay = model && model.slope > 0 ? model.slope : accumulated / windowDays;
+  // A reta subestima consumo concentrado no começo ou no fim do período: nunca usa menos que a média simples
+  const perDay = Math.max(model?.slope ?? 0, accumulated / windowDays);
   if (!(perDay > 0)) return null;
   return { perDay, daysLeft: balance / perDay, r2: model?.r2 ?? 0 };
 }

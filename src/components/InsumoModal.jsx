@@ -48,7 +48,7 @@ export function describePackage(insumo) {
   return `${type} com ${formatDecimal(insumo.packageSize, 3)} ${insumo.unit} · ${formatBRL(insumo.packagePrice)}`;
 }
 
-export default function InsumoModal({ insumo, onClose, onSave, categoryOptions = CATEGORY_OPTIONS }) {
+export default function InsumoModal({ insumo, onClose, onSave, lockUnit = false, categoryOptions = CATEGORY_OPTIONS }) {
   const accent = useAccent();
   const isWide = useIsWide(560);
   const isEditing = Boolean(insumo);
@@ -240,7 +240,7 @@ export default function InsumoModal({ insumo, onClose, onSave, categoryOptions =
                 }}
                 style={{ width: 110 }}
               />
-              <Select value={unit} options={UNIT_OPTIONS} onChange={setUnit} style={{ minWidth: 150 }} />
+              <Select value={unit} options={UNIT_OPTIONS} onChange={setUnit} disabled={lockUnit} style={{ minWidth: 150 }} />
             </View>
           </Field>
 
@@ -271,7 +271,7 @@ export default function InsumoModal({ insumo, onClose, onSave, categoryOptions =
               style={{ width: 150 }}
             />
             <Text style={styles.muted}>por</Text>
-            <Select value={unit} options={UNIT_OPTIONS} onChange={setUnit} style={{ minWidth: 150 }} />
+            <Select value={unit} options={UNIT_OPTIONS} onChange={setUnit} disabled={lockUnit} style={{ minWidth: 150 }} />
           </View>
         </View>
       )}
@@ -313,6 +313,7 @@ export default function InsumoModal({ insumo, onClose, onSave, categoryOptions =
               </View>
             </>
           )}
+          {lockUnit && <Text style={styles.muted}>A unidade não pode mudar enquanto houver saldo em estoque.</Text>}
           {isEditing && (
             <Text style={styles.muted}>Para somar quantidade, use o botão “Entrada” do item. Para corrigir um lote, use “Lotes”.</Text>
           )}

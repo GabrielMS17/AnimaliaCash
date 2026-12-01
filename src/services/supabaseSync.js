@@ -6,6 +6,7 @@ import { supabase } from '../supabase';
 
 const BATCH_SIZE = 500;
 const PAGE_SIZE = 1000;
+const LEFTOVER_BATCH = 100;
 
 async function run(query) {
   const { data, error } = await query;
@@ -130,24 +131,20 @@ export async function pushChanges(base, next) {
 
   const withoutProfessionals = (settings) => ({ ...settings, externalProfessionals: undefined });
   if (!base || canonical(withoutProfessionals(base.settings)) !== canonical(withoutProfessionals(next.settings))) {
-    await run(supabase.from('clinic_settings').upsert(settingsRow(next.settings)));
+    const { error } = await supabase.from('clinic_settings').upsert(settingsRow(next.settings));
+    // 42501 = só o administrador altera configurações; o próximo download traz as do banco
+    if (error && error.code !== '42501') throw new Error(error.message);
   }
 
   await inBatches(professionals.changed.map(professionalRow), (rows) => supabase.from('external_professionals').upsert(rows));
   await inBatches(insumos.changed.map(insumoRow), (rows) => supabase.from('insumos').upsert(rows));
   await inBatches(procedures.changed.map(procedureRow), (rows) => supabase.from('procedures').upsert(rows));
 
-  // A ficha técnica de um procedimento alterado é regravada por inteiro
-  const changedIds = procedures.changed.map((procedure) => procedure.id);
-  if (changedIds.length > 0) {
-    await inBatches(changedIds, (ids) => supabase.from('procedure_items').delete().in('procedure_id', ids));
-    await inBatches(changedIds, (ids) => supabase.from('procedure_professionals').delete().in('procedure_id', ids));
-  }
-
+  // A ficha é gravada antes de remover o que sobrou: se a rede cair no meio, nada se perde e reenviar resolve
   // Itens que apontam para insumos/profissionais inexistentes não têm como ser gravados (chave estrangeira)
   const insumoIds = new Set(next.insumos.map((insumo) => insumo.id));
   const professionalIds = new Set(nextProfessionals.map((professional) => professional.id));
-  await inBatches(procedures.changed.flatMap((procedure) =>
+  const itemRows = procedures.changed.flatMap((procedure) =>
     procedure.items
       .filter((item) => insumoIds.has(item.insumoId))
       .map((item, position) => ({
@@ -157,8 +154,8 @@ export async function pushChanges(base, next) {
         quantity: item.quantity ?? 0,
         notes: orNull(item.notes),
       })),
-  ), (rows) => supabase.from('procedure_items').insert(rows));
-  await inBatches(procedures.changed.flatMap((procedure) =>
+  );
+  const assignmentRows = procedures.changed.flatMap((procedure) =>
     (procedure.externalProfessionalAssignments ?? [])
       .filter((assignment) => professionalIds.has(assignment.professionalId))
       .map((assignment) => ({
@@ -166,11 +163,38 @@ export async function pushChanges(base, next) {
         professional_id: assignment.professionalId,
         cost: assignment.cost ?? 0,
       })),
-  ), (rows) => supabase.from('procedure_professionals').insert(rows));
+  );
+  await inBatches(itemRows, (rows) => supabase.from('procedure_items').upsert(rows, { onConflict: 'procedure_id,position' }));
+  await inBatches(assignmentRows, (rows) => supabase.from('procedure_professionals').upsert(rows, { onConflict: 'procedure_id,professional_id' }));
+  await removeLeftovers(procedures.changed.map((procedure) => procedure.id), itemRows, assignmentRows);
 
   await inBatches(procedures.removedIds, (ids) => supabase.from('procedures').delete().in('id', ids));
-  await inBatches(insumos.removedIds, (ids) => supabase.from('insumos').delete().in('id', ids));
+  for (const id of insumos.removedIds) {
+    const { error } = await supabase.from('insumos').delete().eq('id', id);
+    // 23503/23001 = tem histórico de estoque e não pode ser excluído; volta no próximo download
+    if (error && !['23503', '23001'].includes(error.code)) throw new Error(error.message);
+  }
   await inBatches(professionals.removedIds, (ids) => supabase.from('external_professionals').delete().in('id', ids));
+}
+
+/** Remove do banco as linhas das fichas alteradas que não existem mais. */
+async function removeLeftovers(ids, itemRows, assignmentRows) {
+  const itemsByProcedure = groupBy(itemRows, (row) => row.procedure_id);
+  // Agrupa por tamanho da ficha para apagar as posições excedentes em poucas consultas
+  const bySize = groupBy(ids, (id) => itemsByProcedure.get(id)?.length ?? 0);
+  for (const [size, group] of bySize) {
+    for (let i = 0; i < group.length; i += LEFTOVER_BATCH) {
+      await run(supabase.from('procedure_items').delete().in('procedure_id', group.slice(i, i + LEFTOVER_BATCH)).gte('position', size));
+    }
+  }
+  const keyOf = (row) => JSON.stringify([row.procedure_id, row.professional_id]);
+  const keep = new Set(assignmentRows.map(keyOf));
+  for (let i = 0; i < ids.length; i += LEFTOVER_BATCH) {
+    const existing = await run(supabase.from('procedure_professionals').select('procedure_id, professional_id').in('procedure_id', ids.slice(i, i + LEFTOVER_BATCH)));
+    for (const row of existing.filter((item) => !keep.has(keyOf(item)))) {
+      await run(supabase.from('procedure_professionals').delete().eq('procedure_id', row.procedure_id).eq('professional_id', row.professional_id));
+    }
+  }
 }
 
 /** Lê uma tabela inteira, em páginas (o Supabase devolve no máximo 1000 linhas por consulta). */

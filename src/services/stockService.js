@@ -198,21 +198,6 @@ export function procedureStockItems(procedure, insumosMap, times = 1) {
   return [...totals].map(([insumoId, quantity]) => ({ insumoId, quantity: Number(quantity.toFixed(3)) }));
 }
 
-/**
- * Baixa do estoque os itens de um procedimento realizado. Se faltar algo, nada é baixado e o erro
- * traz `missing`: [{ insumoId, needed, available }].
- */
-export async function consumeProcedure({ procedure, items, notes }) {
-  const { data, error } = await supabase.rpc('registrar_consumo_estoque', {
-    p_itens: items.map((item) => ({ insumo_id: item.insumoId, quantidade: item.quantity })),
-    p_procedure_id: procedure.id,
-    p_procedure_name: procedure.name,
-    p_observacao: notes || null,
-  });
-  if (error) throw stockRpcError(error);
-  return data;
-}
-
 /** Converte o erro de uma função que baixa estoque; falta de estoque vira um erro com `missing`. */
 export function stockRpcError(error) {
   if (error.message === 'ESTOQUE_INSUFICIENTE') {

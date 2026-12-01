@@ -72,7 +72,7 @@ export default function LoginScreen({ onLoginSuccess }) {
           throw new Error('Acesso negado. Esta conta encontra-se inativa no sistema.');
         }
 
-        const role = profile?.role ?? user.user_metadata?.role ?? 'Veterinário';
+        const role = profile?.role;
         
         // Permite o acesso para Administrador, Veterinário e Esteticista Animal
         if (role !== 'Administrador' && role !== 'Veterinário' && role !== 'Esteticista Animal') {
@@ -80,8 +80,6 @@ export default function LoginScreen({ onLoginSuccess }) {
           throw new Error('Não foi possível identificar seu perfil de acesso. Solicite ajuda a um administrador.');
         }
       }
-
-      console.log('Login efetuado com sucesso:', data);
 
       if (onLoginSuccess) {
         onLoginSuccess();

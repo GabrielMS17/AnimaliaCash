@@ -18,7 +18,7 @@ export const ADMINISTRATOR_ALLOWED_ROUTES = [
   // '/templates', // tela desativada por enquanto; basta descomentar para voltar
 ];
 
-export const ANIMAL_GROOMER_ALLOWED_ROUTES = ['/atendimentos', '/banho-tosa'];
+export const ANIMAL_GROOMER_ALLOWED_ROUTES = ['/atendimentos', '/banho-tosa', '/configuracoes'];
 
 export function isKnownRole(role) {
   return role === 'Administrador' || role === VETERINARIAN_ROLE || role === ANIMAL_GROOMER_ROLE;

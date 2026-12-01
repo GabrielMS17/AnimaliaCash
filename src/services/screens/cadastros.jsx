@@ -11,7 +11,7 @@ import {
   View
 } from 'react-native';
 import { Select } from '../../components/ui';
-import { supabase } from '../../supabase';
+import { createSignUpClient, supabase } from '../../supabase';
 import {
   buildCrmv,
   CFMV_CONSULTA_URL,
@@ -44,12 +44,7 @@ export default function CadastrosScreen() {
 
   const rolesOpcoes = ['Administrador', 'Veterinário', 'Esteticista Animal'];
 
-  useEffect(() => {
-    fetchProfiles();
-  }, []);
-
   const fetchProfiles = async () => {
-    setLoading(true);
     try {
       const { data, error } = await supabase
         .from('profiles')
@@ -64,6 +59,10 @@ export default function CadastrosScreen() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    Promise.resolve().then(fetchProfiles);
+  }, []);
 
   const showAlert = (msg) => {
     setAlertMessage(msg);
@@ -101,23 +100,20 @@ export default function CadastrosScreen() {
 
     setSubmitting(true);
     try {
-      // 1. Guarda a sessão atual (Administrador) para restaurá-la depois do cadastro
-      const { data: currentSessionData } = await supabase.auth.getSession();
-      const adminSession = currentSessionData?.session;
-
-      // 2. Cria o utilizador no Supabase Auth
-      const { data: authData, error: authError } = await supabase.auth.signUp({
+      // 1. Cria o utilizador no Supabase Auth
+      const { data: authData, error: authError } = await createSignUpClient().auth.signUp({
         email: emailInput.trim(),
         password: senhaInput,
         options: {
           data: {
             nome: nomeInput,
-            role: roleInput,
           },
         },
       });
 
       if (authError) throw authError;
+      // Com confirmação de e-mail ativa, um e-mail já usado volta sem erro e sem identidades
+      if (authData.user?.identities?.length === 0) throw new Error('Este e-mail já está cadastrado.');
 
       const userId = authData.user ? authData.user.id : null;
 
@@ -125,7 +121,7 @@ export default function CadastrosScreen() {
         throw new Error('Não foi possível obter o ID de autenticação do utilizador.');
       }
 
-      // 3. Insere os dados complementares na tabela profiles usando o mesmo UUID do Auth
+      // 2. Insere os dados complementares na tabela profiles usando o mesmo UUID do Auth
       const payload = {
         id: userId,
         nome: nomeInput,
@@ -138,14 +134,6 @@ export default function CadastrosScreen() {
       const { error: profileError } = await supabase.from('profiles').insert([payload]);
 
       if (profileError) throw profileError;
-
-      // 4. RESTAURA A SESSÃO DO ADMINISTRADOR ORIGINAL
-      if (adminSession) {
-        await supabase.auth.setSession({
-          access_token: adminSession.access_token,
-          refresh_token: adminSession.refresh_token,
-        });
-      }
 
       // Limpa os campos e fecha o modal de cadastro
       setNomeInput('');
